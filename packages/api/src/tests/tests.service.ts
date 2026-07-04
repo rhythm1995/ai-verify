@@ -37,18 +37,25 @@ export class TestsService {
     const project = await this.prisma.project.findUnique({ where: { id: dto.projectId } });
     if (!project) throw new NotFoundException(`project ${dto.projectId} not found`);
 
-    const { generateTests } = await import("@ai-verify/codegen");
-    const generated = await generateTests({
-      intent: dto.intent,
-      targetUrl: project.baseUrl,
-      endpoint: dto.endpoint,
-      authContext: project.authConfig ? JSON.stringify(project.authConfig) : undefined,
-    });
+    const type = (dto.type as "backend" | "frontend") ?? "backend";
+    const isFe = type === "frontend";
+    const mod = await import("@ai-verify/codegen");
+    const generated = isFe
+      ? await mod.generateFeTests({
+          intent: dto.intent,
+          targetUrl: project.baseUrl,
+        })
+      : await mod.generateTests({
+          intent: dto.intent,
+          targetUrl: project.baseUrl,
+          endpoint: dto.endpoint,
+          authContext: project.authConfig ? JSON.stringify(project.authConfig) : undefined,
+        });
 
     const created = [];
     const rejected: { name: string; stage: string; errors: string[] }[] = [];
     for (const t of generated) {
-      const guard = await guardPipeline(t.code);
+      const guard = await guardPipeline(t.code, type);
       if (!guard.passed) {
         rejected.push({ name: t.name, stage: guard.failedStage ?? "?", errors: guard.errors });
         continue;
@@ -58,6 +65,7 @@ export class TestsService {
           projectId: dto.projectId,
           name: t.name,
           code: t.code,
+          type,
           endpoint: t.endpoint ?? null,
           category: t.category ?? "functional",
         },
