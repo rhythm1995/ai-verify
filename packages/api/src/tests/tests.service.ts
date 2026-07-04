@@ -3,6 +3,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { guardPipeline } from "@ai-verify/guard";
 import type { CreateTestDto } from "./dto/create-test.dto";
 import type { GenerateTestsDto } from "./dto/generate-tests.dto";
+import type { DiscoverDto } from "./dto/discover.dto";
 
 @Injectable()
 export class TestsService {
@@ -79,6 +80,19 @@ export class TestsService {
     return this.prisma.test.findMany({
       where: projectId ? { projectId } : undefined,
       orderBy: { createdAt: "desc" },
+    });
+  }
+
+  /** SPEC §6.4 — Discovery Agent: intent + OpenAPI + probe -> endpoints. */
+  async discover(dto: DiscoverDto) {
+    const project = await this.prisma.project.findUnique({ where: { id: dto.projectId } });
+    if (!project) throw new NotFoundException(`project ${dto.projectId} not found`);
+    const { discoverEndpoints } = await import("@ai-verify/codegen");
+    return discoverEndpoints({
+      intent: dto.intent,
+      openapi: dto.openapi,
+      baseUrl: project.baseUrl,
+      probe: dto.probe ?? true,
     });
   }
 

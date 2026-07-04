@@ -3,6 +3,7 @@ import { TestsService } from "./tests.service";
 import { RunsService } from "../runs/runs.service";
 import { CreateTestDto } from "./dto/create-test.dto";
 import { GenerateTestsDto } from "./dto/generate-tests.dto";
+import { DiscoverDto } from "./dto/discover.dto";
 import { TriggerRunDto } from "../runs/dto/trigger-run.dto";
 
 @Controller("tests")
@@ -21,6 +22,12 @@ export class TestsController {
   @Post("generate")
   generate(@Body() dto: GenerateTestsDto) {
     return this.svc.generate(dto);
+  }
+
+  /** SPEC §6.4 — POST /api/v1/tests/discover — Discovery Agent. */
+  @Post("discover")
+  discover(@Body() dto: DiscoverDto) {
+    return this.svc.discover(dto);
   }
 
   @Get()
