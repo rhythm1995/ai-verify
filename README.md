@@ -2,7 +2,7 @@
 
 Internal AI code verification platform — BE (API testing) first. See `../SPEC.md` and `../SPEC-FE.md`.
 
-## Status: P1–P6 complete (P7 auto-heal deferred per SPEC-FE §10)
+## Status: P1–P7 complete
 
 | Phase | Status | What |
 |---|---|---|
@@ -11,8 +11,9 @@ Internal AI code verification platform — BE (API testing) first. See `../SPEC.
 | P3 CLI + skills + frontend v1 | ✅ | `ai-verify` CLI, agent install, Next.js dashboard |
 | P4 frontend generate | ✅ | /generate page |
 | P5 FE execution | ✅ | Playwright fe-runner image, Chromium in container |
-| P6 FE codegen | ✅ | intent → Playwright test |
-| P7 auto-heal | ⏸ deferred | SPEC-FE §10 — highest barrier, optional |
+| P6 FE codegen | ✅ | intent → plan → Playwright (two-stage) |
+| extras | ✅ | minio trace upload, DAG wave + captured vars, Discovery Agent (OpenAPI/intent+probe), FE plan two-stage |
+| P7 auto-heal | ✅ (simplified) | POST /runs/{id}/auto-heal — heal failed FE test from trace + rerun |
 
 End-to-end loop is live locally:
 
@@ -63,10 +64,9 @@ python3 /tmp/e2e.py        # (script creates team→project(testSecret)→test�
 python3 /tmp/e2e_fail.py   # assert 1==2 → failed; GET /runs/{id}/failure → bundle
 ```
 
-## Out of P1 scope (see SPEC §1.5)
+## Notes on completeness
 
-- Discovery Agent (OpenAPI/code/probe endpoint discovery) — codegen currently intent-driven; multi-signal discovery is a future enhancement.
-- DAG wave orchestration (producer/consumer/teardown) — run-all is parallel.
-- minio trace upload (bundle inlines rawOutput for now).
-- auto-heal (SPEC-FE §10, deferred).
-- FE plan two-stage (intent → plan → Playwright code) — currently single-stage intent → code.
+- Discovery Agent uses OpenAPI text + intent + live probe (route-code source-scan is a future enhancement; the contract is in place).
+- DAG wave scheduling is role-based (setup→test→teardown) + produces/needs topological; captured vars flow via `CAPTURED_<var>` env. Variable type/contract validation is a future refinement.
+- auto-heal regenerates the test from the failure trace (simplified); run-time selector re-deciding (TestSprite's exact approach) is the long-form version.
+- minio uploads raw trace text; binary artifacts (screenshots/video) are a future addition.
