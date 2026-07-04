@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { Command } from "commander";
-import { readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { apiClient } from "./client";
+import { VERIFY_SKILL } from "./skill-template";
 
 const program = new Command();
 program
@@ -61,5 +62,33 @@ runs.command("batch").requiredOption("--project <id>").action(async (o: Opts) =>
 runs.command("get").requiredOption("--run <id>").action(async (o: Opts) => exec(() => apiClient().get(`/runs/${o.run}`)));
 runs.command("rerun").requiredOption("--run <id>").action(async (o: Opts) => exec(() => apiClient().post(`/runs/${o.run}/rerun`, {})));
 runs.command("failure").requiredOption("--run <id>").action(async (o: Opts) => exec(() => apiClient().get(`/runs/${o.run}/failure`)));
+
+// ---- agent install (SPEC §5.3) ----
+const agent = program.command("agent").description("install skills for coding agents");
+agent
+  .command("install")
+  .argument("<target>", "claude | cursor | codex | cline | antigravity")
+  .option("--dir <path>", "project root to install into", ".")
+  .action((target: string, o: Opts) => {
+    const dir = String(o.dir ?? ".");
+    const targets: Record<string, { path: string; wrap?: (s: string) => string }> = {
+      claude: { path: ".claude/skills/ai-verify-verify/SKILL.md" },
+      cursor: { path: ".cursor/rules/ai-verify-verify.mdc", wrap: (s) => "---\ndescription: " + s.split("\n")[1] + "\nalwaysApply: false\n---\n" + s },
+      cline: { path: ".clinerules/ai-verify-verify.md" },
+      antigravity: { path: ".agents/skills/ai-verify-verify/SKILL.md" },
+      codex: { path: "AGENTS.md" },
+    };
+    const t = targets[target];
+    if (!t) {
+      process.stderr.write(`unknown target: ${target}\n`);
+      process.exit(5);
+    }
+    const full = `${dir}/${t.path}`;
+    const body = t.wrap ? t.wrap(VERIFY_SKILL) : VERIFY_SKILL;
+    mkdirSync(full.split("/").slice(0, -1).join("/"), { recursive: true });
+    writeFileSync(full, body);
+    process.stdout.write(`installed ai-verify-verify skill -> ${full}\n`);
+    process.exit(0);
+  });
 
 program.parseAsync(process.argv);
