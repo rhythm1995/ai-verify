@@ -28,7 +28,8 @@ export default function Home() {
   return (
     <div style={{ padding: 24, maxWidth: 900, margin: "0 auto" }}>
       <h1 style={{ fontSize: 22 }}>AI-Verify</h1>
-      <p style={{ color: "#9aa4b2" }}>Internal AI code verification platform — P3 v1 (read-only)</p>
+      <p style={{ color: "#9aa4b2" }}>Internal AI code verification platform</p>
+      <p><a href="/generate" style={{ color: "#58a6ff" }}>Generate tests from intent →</a></p>
       <h2 style={{ fontSize: 16, marginTop: 24 }}>Projects</h2>
       <ul style={{ listStyle: "none", padding: 0 }}>
         {projects.length === 0 && <li style={{ color: "#9aa4b2" }}>No projects yet.</li>}
