@@ -34,6 +34,12 @@ export class DockerExecutor implements TestExecutor {
       "--cpus", this.opts.cpus ?? "1",
       "--pids-limit", "64",
       "-e", `TARGET_URL=${spec.targetUrl}`,
+      "-e", "http_proxy=",
+      "-e", "https_proxy=",
+      "-e", "HTTP_PROXY=",
+      "-e", "HTTPS_PROXY=",
+      "-e", "ALL_PROXY=",
+      "-e", "no_proxy=*",
       ...(spec.authInjection
         ? [
             "-e", `TEST_AUTH_TOKEN=${spec.authInjection.token}`,

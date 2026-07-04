@@ -33,7 +33,7 @@ model Test {
   projectId   String
   project     Project  @relation(fields: [projectId], references: [id])
   name        String
-  code        String
+  code        String   @db.Text
   codeVersion String   @default("v1")
   endpoint    String?
   category    String   @default("functional")
@@ -58,7 +58,7 @@ model Run {
   codeVersion    String
   snapshotId     String    @default(cuid())
   idempotencyKey String?  @unique
-  error          String?
+  error          String? @db.Text
   failureKind    String?
   createdAt      DateTime  @default(now())
   startedAt      DateTime?

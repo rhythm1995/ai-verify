@@ -10,6 +10,11 @@ export class CreateProjectDto {
   @IsString()
   authDescription?: string;
 
+  /** P1: HS256 self-sign secret shared with the service under test (SPEC §6.6). */
+  @IsOptional()
+  @IsString()
+  authSecret?: string;
+
   @IsOptional()
   @IsString()
   openapiUrl?: string;

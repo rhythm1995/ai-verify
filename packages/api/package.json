@@ -14,8 +14,8 @@
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
-    "@ai-verify/shared": "workspace:*",
     "@ai-verify/executor": "workspace:*",
+    "@ai-verify/shared": "workspace:*",
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
     "@nestjs/platform-express": "^11.0.1",
@@ -23,11 +23,13 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "dotenv": "^16.4.7",
+    "jsonwebtoken": "^9.0.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.12.4",
     "prisma": "^6.1.0",
     "ts-node-dev": "^2.0.0",

@@ -2,7 +2,15 @@ import { Inject, Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { Project, Test } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { TEST_EXECUTOR, type TestExecutor } from "@ai-verify/executor";
+import { TEST_EXECUTOR, type AuthInjection, type TestExecutor } from "@ai-verify/executor";
+import { signTestJwt } from "../auth/jwt-signer";
+
+interface InjectionRule {
+  injectAs: string;
+  headerName: string;
+  tokenPrefix: string;
+  tokenSource?: { kind: string; secret?: string };
+}
 
 @Injectable()
 export class RunsService {
@@ -30,17 +38,18 @@ export class RunsService {
         status: "queued",
       },
     });
-    void this.execute(run.id, test.code, project.baseUrl);
+    void this.execute(run.id, test.code, project.baseUrl, project.authConfig);
     return run;
   }
 
-  private async execute(runId: string, code: string, targetUrl: string): Promise<void> {
+  private async execute(runId: string, code: string, targetUrl: string, authConfig: unknown): Promise<void> {
     try {
       await this.prisma.run.update({
         where: { id: runId },
         data: { status: "running", startedAt: new Date() },
       });
-      const result = await this.executor.run({ code, targetUrl, timeoutMs: 60000 });
+      const authInjection = resolveAuth(authConfig);
+      const result = await this.executor.run({ code, targetUrl, authInjection, timeoutMs: 60000 });
       await this.prisma.run.update({
         where: { id: runId },
         data: {
@@ -62,4 +71,11 @@ export class RunsService {
   get(id: string) {
     return this.prisma.run.findUnique({ where: { id } });
   }
+}
+
+function resolveAuth(authConfig: unknown): AuthInjection | undefined {
+  if (!authConfig || typeof authConfig !== "object") return undefined;
+  const rule = (authConfig as { injectionRule?: InjectionRule }).injectionRule;
+  if (!rule || rule.tokenSource?.kind !== "self-sign" || !rule.tokenSource.secret) return undefined;
+  return signTestJwt(rule.tokenSource.secret);
 }

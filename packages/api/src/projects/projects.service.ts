@@ -7,13 +7,29 @@ export class ProjectsService {
   constructor(private readonly prisma: PrismaService) {}
 
   create(dto: CreateProjectDto) {
+    const authConfig = dto.authSecret
+      ? {
+          authDescription: dto.authDescription ?? "self-sign HS256 Bearer",
+          injectionRule: {
+            injectAs: "authorization-header",
+            headerName: "Authorization",
+            tokenPrefix: "Bearer ",
+            tokenSource: {
+              kind: "self-sign",
+              algorithm: "HS256",
+              secret: dto.authSecret,
+              claims: { sub: "ai-verify-runner" },
+            },
+          },
+        }
+      : { authDescription: dto.authDescription ?? "" };
+
     return this.prisma.project.create({
       data: {
         teamId: dto.teamId,
         name: dto.name,
         baseUrl: dto.baseUrl,
-        authConfig:
-          dto.authDescription != null ? { authDescription: dto.authDescription } : undefined,
+        authConfig,
         discoveryConfig:
           dto.openapiUrl != null || dto.codeRepo != null
             ? {

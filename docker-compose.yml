@@ -35,6 +35,26 @@ services:
       timeout: 3s
       retries: 10
 
+  demo:
+    build:
+      context: ./demo-target
+      args:
+        http_proxy: ""
+        https_proxy: ""
+        HTTP_PROXY: ""
+        HTTPS_PROXY: ""
+        ALL_PROXY: ""
+    container_name: aiv-demo
+    environment:
+      DEMO_JWT_SECRET: ${DEMO_JWT_SECRET}
+      PORT: "3000"
+      http_proxy: ""
+      https_proxy: ""
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+    ports:
+      - "3002:3000"
+
 volumes:
   mysqldata:
   miniodata:
