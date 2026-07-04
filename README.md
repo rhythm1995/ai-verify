@@ -2,24 +2,27 @@
 
 Internal AI code verification platform — BE (API testing) first. See `../SPEC.md` and `../SPEC-FE.md`.
 
-## Status: P1 (BE verify-loop skeleton) — ✅ complete
+## Status: P1–P6 complete (P7 auto-heal deferred per SPEC-FE §10)
+
+| Phase | Status | What |
+|---|---|---|
+| P1 BE verify loop | ✅ | guard + executor + diagnose + failure bundle |
+| P2 codegen + suite | ✅ | intent→Python tests, run-all batch, rerun |
+| P3 CLI + skills + frontend v1 | ✅ | `ai-verify` CLI, agent install, Next.js dashboard |
+| P4 frontend generate | ✅ | /generate page |
+| P5 FE execution | ✅ | Playwright fe-runner image, Chromium in container |
+| P6 FE codegen | ✅ | intent → Playwright test |
+| P7 auto-heal | ⏸ deferred | SPEC-FE §10 — highest barrier, optional |
 
 End-to-end loop is live locally:
 
 ```
 create test (guard 5-stage validates)
   → trigger run
-  → DockerExecutor (sandboxed container per test, JWT-injected)
+  → DockerExecutor (sandboxed container per test, JWT-injected) [BE: runner image / FE: fe-runner Playwright]
   → on failure: Diagnose Agent (pi-agent-core + OpenRouter) reads trace → rootCause/fix/confidence
   → GET /runs/{id}/failure → self-consistent bundle (single snapshotId)
 ```
-
-Verified scenarios:
-- guard: rejects `os.system` / `subprocess` / `eval` / `import torch` / missing-assert / syntax-error (stage `ast`); degenerate asserts (stage `quality`).
-- executor: `assert 1+1==2` → passed; `assert 1==2` → failed (Docker-isolated, read-only/cap-drop/no-new-privileges/mem-cpu limits).
-- demo + JWT: protected `POST /todos` test passes via self-signed HS256 injection.
-- diagnose: `assert 1==2` → `{failureKind:"assertion", confidence:"high", rootCause:..., recommendedFix:...}`.
-- bundle: `GET /runs/{id}/failure` → snapshotId + verdict + diag.
 
 ## Layout
 
@@ -62,4 +65,8 @@ python3 /tmp/e2e_fail.py   # assert 1==2 → failed; GET /runs/{id}/failure → 
 
 ## Out of P1 scope (see SPEC §1.5)
 
-codegen (Discovery/Codegen agents), durable suite + DAG, CLI + skills, Next.js dashboard, FE/UI testing.
+- Discovery Agent (OpenAPI/code/probe endpoint discovery) — codegen currently intent-driven; multi-signal discovery is a future enhancement.
+- DAG wave orchestration (producer/consumer/teardown) — run-all is parallel.
+- minio trace upload (bundle inlines rawOutput for now).
+- auto-heal (SPEC-FE §10, deferred).
+- FE plan two-stage (intent → plan → Playwright code) — currently single-stage intent → code.
