@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { Project, Test } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { TEST_EXECUTOR, type TestExecutor } from "./executor.interface";
+import { TEST_EXECUTOR, type TestExecutor } from "@ai-verify/executor";
 
 @Injectable()
 export class RunsService {

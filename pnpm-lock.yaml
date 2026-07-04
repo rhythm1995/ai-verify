@@ -20,6 +20,9 @@ importers:
 
   packages/api:
     dependencies:
+      '@ai-verify/executor':
+        specifier: workspace:*
+        version: link:../executor
       '@ai-verify/shared':
         specifier: workspace:*
         version: link:../shared
@@ -94,6 +97,10 @@ importers:
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
+
+  packages/executor: {}
+
+  packages/guard: {}
 
   packages/shared: {}
 

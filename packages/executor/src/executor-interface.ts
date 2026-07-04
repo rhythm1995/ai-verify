@@ -1,5 +1,3 @@
-/** SPEC §6.1 — abstract test executor. P1: DockerExecutor; here the contract. */
-
 export const TEST_EXECUTOR = Symbol("TEST_EXECUTOR");
 
 export interface AuthInjection {
@@ -9,9 +7,7 @@ export interface AuthInjection {
 }
 
 export interface RunSpec {
-  /** Python test source. */
   code: string;
-  /** Base URL of the service under test. */
   targetUrl: string;
   authInjection?: AuthInjection;
   timeoutMs: number;
@@ -21,8 +17,6 @@ export type RunVerdict = "passed" | "failed" | "blocked";
 
 export interface RunStepResult {
   stepIndex: number;
-  request?: unknown;
-  response?: unknown;
   status: "passed" | "failed";
   durationMs: number;
   error?: string;
@@ -36,5 +30,5 @@ export interface RunResult {
 }
 
 export interface TestExecutor {
-  run(spec: RunSpec): Promise<RunResult>;
+  run(spec: RunSpec): Promise<RunResult> | RunResult;
 }
