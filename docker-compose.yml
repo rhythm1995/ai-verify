@@ -1,20 +1,21 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: aiv-postgres
+  mysql:
+    image: mysql:8.0
+    container_name: aiv-mysql
     environment:
-      POSTGRES_DB: ai_verify
-      POSTGRES_USER: ai_verify
-      POSTGRES_PASSWORD: ai_verify_dev
+      MYSQL_DATABASE: ai_verify
+      MYSQL_USER: ai_verify
+      MYSQL_PASSWORD: ai_verify_dev
+      MYSQL_ROOT_PASSWORD: root_dev
     ports:
-      - "5433:5432"
+      - "3307:3306"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - mysqldata:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ai_verify"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uai_verify", "-pai_verify_dev"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 30
 
   minio:
     image: minio/minio:latest
@@ -35,5 +36,5 @@ services:
       retries: 10
 
 volumes:
-  pgdata:
+  mysqldata:
   miniodata:
