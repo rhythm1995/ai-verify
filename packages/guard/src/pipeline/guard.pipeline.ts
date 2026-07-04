@@ -20,7 +20,7 @@ export interface GuardResult {
  * ⑤ confidence (④ multi-generate belongs to codegen, Task 2.4). Short-circuits
  * on the first failing stage.
  */
-export async function guardPipeline(code: string): Promise<GuardResult> {
+export async function guardPipeline(code: string, type: "backend" | "frontend" = "backend"): Promise<GuardResult> {
   const ast = await astCheck(code);
   if (!ast.ok) {
     return {
@@ -47,7 +47,7 @@ export async function guardPipeline(code: string): Promise<GuardResult> {
     };
   }
 
-  const quality = qualityCheck(code, ast);
+  const quality = qualityCheck(code, ast, type);
   if (!quality.ok) {
     return {
       passed: false,

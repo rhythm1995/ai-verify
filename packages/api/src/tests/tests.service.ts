@@ -10,7 +10,7 @@ export class TestsService {
 
   async create(dto: CreateTestDto) {
     // SPEC §6.2 — guard pipeline runs before a test enters the suite.
-    const guard = await guardPipeline(dto.code);
+    const guard = await guardPipeline(dto.code, (dto.type as "backend" | "frontend") ?? "backend");
     if (!guard.passed) {
       throw new BadRequestException({ stage: guard.failedStage, errors: guard.errors });
     }
@@ -21,6 +21,7 @@ export class TestsService {
         projectId: dto.projectId,
         name: dto.name,
         code: dto.code,
+        type: dto.type ?? "backend",
         codeVersion: dto.codeVersion ?? "v1",
         endpoint: dto.endpoint ?? null,
         category: dto.category ?? "functional",

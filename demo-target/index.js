@@ -25,6 +25,27 @@ function auth(req, res, next) {
 
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
 
+// Minimal UI for FE (Playwright) tests — SPEC-FE demo target.
+app.get("/", (_req, res) => {
+  res.set("Content-Type", "text/html").send(`<!doctype html><html><head><meta charset="utf-8"><title>Todos</title></head>
+<body style="font-family:sans-serif;max-width:480px;margin:40px auto">
+<h1>Todos</h1>
+<form id="f"><input id="t" placeholder="title"/><button type="submit">Add</button></form>
+<ul id="list"></ul>
+<script>
+const token = new URLSearchParams(location.search).get('token');
+const h = token ? {Authorization:'Bearer '+token, 'Content-Type':'application/json'} : {'Content-Type':'application/json'};
+document.getElementById('f').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const v = document.getElementById('t').value;
+  await fetch('/todos',{method:'POST',headers:h,body:JSON.stringify({title:v})});
+  const r = await fetch('/todos',{headers:h});
+  const list = await r.json();
+  document.getElementById('list').innerHTML = list.map(x=>'<li>'+x.title+'</li>').join('');
+});
+</script></body></html>`);
+});
+
 app.post("/todos", auth, (req, res) => {
   const title = req.body && req.body.title;
   if (!title) return res.status(400).json({ error: "title required" });

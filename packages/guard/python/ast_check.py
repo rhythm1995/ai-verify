@@ -16,6 +16,7 @@ import sys
 # SPEC §6.1 — Python sandbox whitelist (stdlib + requests + pytest + numpy + scipy + deps).
 ALLOWED_ROOTS = {
     "requests", "pytest", "numpy", "scipy", "urllib3", "charset_normalizer",
+    "playwright",  # FE tests (Playwright Python)
     "json", "os", "sys", "datetime", "time", "re", "math", "typing",
     "collections", "itertools", "functools", "decimal", "uuid", "base64",
     "hashlib", "hmac", "random", "statistics", "fractions", "decimal",
@@ -25,7 +26,7 @@ ALLOWED_ROOTS = {
 # Module roots whose import is always forbidden (project source / heavy 3rd-party).
 FORBIDDEN_ROOTS = {
     "torch", "pandas", "django", "flask", "fastapi", "tensorflow", "sklearn",
-    "transformers", "selenium", "playwright", "shutil", "pathlib",
+    "transformers", "selenium", "shutil", "pathlib",
 }
 
 # Dangerous call attribute paths. We match the full dotted path of the call's func.

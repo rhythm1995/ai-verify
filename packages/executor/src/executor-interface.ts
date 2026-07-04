@@ -11,6 +11,10 @@ export interface RunSpec {
   targetUrl: string;
   authInjection?: AuthInjection;
   timeoutMs: number;
+  /** Override runner image (e.g. Playwright for FE). */
+  image?: string;
+  /** Dev /dev/shm size, e.g. "2g" for Chromium. */
+  shmSize?: string;
 }
 
 export type RunVerdict = "passed" | "failed" | "blocked";

@@ -33,6 +33,7 @@ model Test {
   projectId   String
   project     Project  @relation(fields: [projectId], references: [id])
   name        String
+  type        String   @default("backend")
   code        String   @db.Text
   codeVersion String   @default("v1")
   endpoint    String?

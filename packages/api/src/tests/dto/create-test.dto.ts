@@ -5,6 +5,10 @@ export class CreateTestDto {
   @IsString() name!: string;
   @IsString() code!: string;
 
+  @IsOptional()
+  @IsString()
+  type?: string; // "backend" | "frontend"
+
   @IsOptional() @IsString() codeVersion?: string;
   @IsOptional() @IsString() endpoint?: string;
   @IsOptional() @IsString() category?: string;

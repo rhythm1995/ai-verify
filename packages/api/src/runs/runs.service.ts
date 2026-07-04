@@ -34,7 +34,7 @@ export class RunsService {
         status: "queued",
       },
     });
-    void this.execute(run.id, test.code, project.baseUrl, project.authConfig);
+    void this.execute(run.id, test.code, project.baseUrl, project.authConfig, test.type);
     return run;
   }
 
@@ -60,14 +60,21 @@ export class RunsService {
     return this.createRun(test, project);
   }
 
-  private async execute(runId: string, code: string, targetUrl: string, authConfig: unknown): Promise<void> {
+  private async execute(runId: string, code: string, targetUrl: string, authConfig: unknown, type: string): Promise<void> {
     try {
       await this.prisma.run.update({
         where: { id: runId },
         data: { status: "running", startedAt: new Date() },
       });
       const authInjection = resolveAuth(authConfig);
-      const result = await this.executor.run({ code, targetUrl, authInjection, timeoutMs: 60000 });
+      const isFe = type === "frontend";
+      const result = await this.executor.run({
+        code,
+        targetUrl,
+        authInjection,
+        timeoutMs: isFe ? 120000 : 60000,
+        ...(isFe ? { image: "ai-verify/fe-runner:latest", shmSize: "2g" } : {}),
+      });
 
       if (result.status === "failed") {
         let diag: { rootCause?: string; recommendedFix?: string; failureKind?: string; confidence?: string } | null = null;

@@ -13,7 +13,7 @@ const DEGENERATE_ASSERTS: RegExp[] = [
 ];
 
 /** SPEC §6.2 ③ — reject degenerate / vacuous assertions (text heuristics, P1). */
-export function qualityCheck(code: string, ast: AstResult): QualityResult {
+export function qualityCheck(code: string, ast: AstResult, type: "backend" | "frontend" = "backend"): QualityResult {
   const issues: string[] = [];
 
   for (const re of DEGENERATE_ASSERTS) {
@@ -22,8 +22,8 @@ export function qualityCheck(code: string, ast: AstResult): QualityResult {
     }
   }
 
-  // A meaningful BE test should reference the response somehow.
-  if (!/status_code|\.status\b|\.json\(\)|response/i.test(code)) {
+  // BE: a meaningful API test references the response. FE (Playwright) asserts visible state instead.
+  if (type === "backend" && !/status_code|\.status\b|\.json\(\)|response/i.test(code)) {
     issues.push("no response/status/json reference: test may not verify real behavior");
   }
 

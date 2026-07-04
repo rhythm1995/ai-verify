@@ -10,3 +10,4 @@ export * from "./models/run";
 export * from "./models/step";
 export * from "./models/bundle";
 export * from "./contract/exit-codes";
+export * from "./models/test-type";

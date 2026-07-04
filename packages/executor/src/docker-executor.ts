@@ -22,17 +22,21 @@ export class DockerExecutor implements TestExecutor {
     const dir = mkdtempSync(join(tmpdir(), "aiv-run-"));
     const codePath = join(dir, "test.py");
     writeFileSync(codePath, spec.code, { mode: 0o444 });
+    const image = spec.image ?? this.image;
 
     const args = [
       "run", "--rm",
       "--read-only",
       "--tmpfs", "/tmp:rw,size=64m",
+      ...(spec.shmSize ? ["--shm-size", spec.shmSize] : []),
       "--network", this.opts.network ?? "host",
       "--security-opt", "no-new-privileges",
-      "--cap-drop", "ALL",
-      "--memory", this.opts.memory ?? "512m",
-      "--cpus", this.opts.cpus ?? "1",
-      "--pids-limit", "64",
+      // NOTE: cap-drop ALL breaks Chromium (needs CLONE_NEWUSER / syscall access).
+      // FE keeps caps; BE (default) drops them. Tightened post-P5.
+      ...(spec.image ? [] : ["--cap-drop", "ALL"]),
+      "--memory", spec.shmSize ? "2g" : (this.opts.memory ?? "512m"),
+      "--cpus", spec.shmSize ? "2" : (this.opts.cpus ?? "1"),
+      "--pids-limit", "256",
       "-e", `TARGET_URL=${spec.targetUrl}`,
       "-e", "http_proxy=",
       "-e", "https_proxy=",
@@ -48,7 +52,7 @@ export class DockerExecutor implements TestExecutor {
           ]
         : []),
       "-v", `${codePath}:/work/test.py:ro`,
-      this.image,
+      image,
       "python", "/work/test.py",
     ];
 
