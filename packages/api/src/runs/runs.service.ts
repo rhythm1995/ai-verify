@@ -19,10 +19,6 @@ export class RunsService {
     @Inject(TEST_EXECUTOR) private readonly executor: TestExecutor,
   ) {}
 
-  /**
-   * SPEC §5.1 — create + dispatch a run. Idempotent on idempotencyKey.
-   * Caller resolves test/project (avoids a circular dep on TestsService).
-   */
   async createRun(test: Test, project: Project, idempotencyKey?: string) {
     const key = idempotencyKey ?? `auto_${randomUUID()}`;
     const existing = await this.prisma.run.findUnique({ where: { idempotencyKey: key } });
@@ -50,15 +46,41 @@ export class RunsService {
       });
       const authInjection = resolveAuth(authConfig);
       const result = await this.executor.run({ code, targetUrl, authInjection, timeoutMs: 60000 });
-      await this.prisma.run.update({
-        where: { id: runId },
-        data: {
-          status: result.status,
-          finishedAt: new Date(),
-          error: result.error ?? null,
-          failureKind: result.status === "failed" ? "exception" : null,
-        },
-      });
+
+      if (result.status === "failed") {
+        // SPEC §6.3 — Diagnose Agent on failure.
+        let diag: { rootCause?: string; recommendedFix?: string; failureKind?: string; confidence?: string } | null = null;
+        try {
+          const { diagnoseFailure } = await import("@ai-verify/diagnose");
+          diag = await diagnoseFailure({
+            testSource: code,
+            rawOutput: result.rawOutput,
+            targetUrl,
+            error: result.error,
+          });
+        } catch {
+          diag = null;
+        }
+        await this.prisma.run.update({
+          where: { id: runId },
+          data: {
+            status: "failed",
+            finishedAt: new Date(),
+            error: diag ? JSON.stringify(diag) : (result.error ?? ""),
+            failureKind: diag?.failureKind ?? "exception",
+          },
+        });
+      } else {
+        await this.prisma.run.update({
+          where: { id: runId },
+          data: {
+            status: result.status,
+            finishedAt: new Date(),
+            error: result.status === "blocked" ? (result.error ?? null) : null,
+            failureKind: result.status === "blocked" ? "blocked" : null,
+          },
+        });
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       await this.prisma.run.update({

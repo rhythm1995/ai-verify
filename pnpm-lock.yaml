@@ -20,6 +20,9 @@ importers:
 
   packages/api:
     dependencies:
+      '@ai-verify/diagnose':
+        specifier: workspace:*
+        version: link:../diagnose
       '@ai-verify/executor':
         specifier: workspace:*
         version: link:../executor
