@@ -1,0 +1,20 @@
+{
+  "name": "ai-verify-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Internal AI code verification platform (BE)",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.4",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.9"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}
