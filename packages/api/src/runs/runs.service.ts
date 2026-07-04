@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { Project, Test } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -38,6 +38,28 @@ export class RunsService {
     return run;
   }
 
+  /** SPEC §6.5 — dispatch every test in a project (P2: parallel; DAG wave later). */
+  async runAll(projectId: string) {
+    const project = await this.prisma.project.findUnique({ where: { id: projectId } });
+    if (!project) throw new NotFoundException(`project ${projectId} not found`);
+    const tests = await this.prisma.test.findMany({ where: { projectId } });
+    const runs = [];
+    for (const t of tests) {
+      runs.push(await this.createRun(t, project));
+    }
+    return { dispatched: runs.length, runs };
+  }
+
+  /** SPEC §5.1 — rerun: replay the test of an existing run. */
+  async rerun(runId: string) {
+    const orig = await this.prisma.run.findUnique({ where: { id: runId } });
+    if (!orig) throw new NotFoundException(`run ${runId} not found`);
+    const test = await this.prisma.test.findUnique({ where: { id: orig.testId } });
+    const project = await this.prisma.project.findUnique({ where: { id: orig.projectId } });
+    if (!test || !project) throw new NotFoundException(`test/project for run ${runId} not found`);
+    return this.createRun(test, project);
+  }
+
   private async execute(runId: string, code: string, targetUrl: string, authConfig: unknown): Promise<void> {
     try {
       await this.prisma.run.update({
@@ -48,7 +70,6 @@ export class RunsService {
       const result = await this.executor.run({ code, targetUrl, authInjection, timeoutMs: 60000 });
 
       if (result.status === "failed") {
-        // SPEC §6.3 — Diagnose Agent on failure.
         let diag: { rootCause?: string; recommendedFix?: string; failureKind?: string; confidence?: string } | null = null;
         try {
           const { diagnoseFailure } = await import("@ai-verify/diagnose");
@@ -94,10 +115,6 @@ export class RunsService {
     return this.prisma.run.findUnique({ where: { id } });
   }
 
-  /**
-   * SPEC §6.3 — assemble a self-consistent failure bundle. All artifacts share
-   * the run's snapshotId. P1 inlines rawOutput (minio upload is post-P1).
-   */
   async getFailure(id: string): Promise<Record<string, unknown> | null> {
     const run = await this.prisma.run.findUnique({ where: { id } });
     if (!run) return null;
@@ -121,7 +138,6 @@ export class RunsService {
       failureKind: run.failureKind ?? diag.failureKind ?? "exception",
       confidence: diag.confidence ?? "low",
       testSource: test?.code ?? "",
-      // TODO(P2): traceUrl via minio; rawOutput inlined for now.
     };
   }
 }
