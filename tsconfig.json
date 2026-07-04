@@ -8,5 +8,6 @@
       "@ai-verify/shared/*": ["./packages/shared/src/*"]
     }
   },
-  "include": ["packages/*/src/**/*", "packages/*/test/**/*"]
+  "include": ["packages/*/src/**/*", "packages/*/test/**/*"],
+  "exclude": ["packages/diagnose/**"]
 }
