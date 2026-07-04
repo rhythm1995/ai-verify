@@ -5,6 +5,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { TEST_EXECUTOR, type AuthInjection, type TestExecutor } from "@ai-verify/executor";
 import { signTestJwt } from "../auth/jwt-signer";
 import { MinioService } from "../storage/minio.service";
+import { computeWaves, parseCaptured } from "./dag";
 
 interface InjectionRule {
   injectAs: string;
@@ -40,16 +41,45 @@ export class RunsService {
     return run;
   }
 
-  /** SPEC §6.5 — dispatch every test in a project (P2: parallel; DAG wave later). */
+  /** SPEC §6.5 — wave-ordered run: setup → topo(tests) → teardown, captured vars flow forward. */
   async runAll(projectId: string) {
     const project = await this.prisma.project.findUnique({ where: { id: projectId } });
     if (!project) throw new NotFoundException(`project ${projectId} not found`);
     const tests = await this.prisma.test.findMany({ where: { projectId } });
+    const waves = computeWaves(tests);
+    const captured: Record<string, string> = {};
+    const authInjection = resolveAuth(project.authConfig);
     const runs = [];
-    for (const t of tests) {
-      runs.push(await this.createRun(t, project));
+    for (const wave of waves) {
+      for (const t of wave) {
+        const run = await this.prisma.run.create({
+          data: {
+            testId: t.id,
+            projectId,
+            source: "api",
+            codeVersion: t.codeVersion,
+            idempotencyKey: `auto_${randomUUID()}`,
+            status: "queued",
+          },
+        });
+        runs.push(run);
+        const isFe = t.type === "frontend";
+        const result = await this.executor.run({
+          code: t.code,
+          targetUrl: project.baseUrl,
+          authInjection,
+          capturedEnv: captured,
+          timeoutMs: isFe ? 120000 : 60000,
+          ...(isFe ? { image: "ai-verify/fe-runner:latest", shmSize: "2g" } : {}),
+        });
+        await this.applyResult(run.id, t.code, project.baseUrl, result);
+        Object.assign(
+          captured,
+          parseCaptured(result.rawOutput, Array.isArray(t.produces) ? (t.produces as string[]) : []),
+        );
+      }
     }
-    return { dispatched: runs.length, runs };
+    return { dispatched: runs.length, runs, waves: waves.length };
   }
 
   /** SPEC §5.1 — rerun: replay the test of an existing run. */
@@ -77,50 +107,47 @@ export class RunsService {
         timeoutMs: isFe ? 120000 : 60000,
         ...(isFe ? { image: "ai-verify/fe-runner:latest", shmSize: "2g" } : {}),
       });
-
-      if (result.status === "failed") {
-        // SPEC §6.3 — upload raw trace to minio, reference from the bundle.
-        const traceUrl = await this.minio
-          .uploadText(`runs/${runId}/trace.txt`, result.rawOutput)
-          .catch(() => undefined);
-        let diag: { rootCause?: string; recommendedFix?: string; failureKind?: string; confidence?: string } | null = null;
-        try {
-          const { diagnoseFailure } = await import("@ai-verify/diagnose");
-          diag = await diagnoseFailure({
-            testSource: code,
-            rawOutput: result.rawOutput,
-            targetUrl,
-            error: result.error,
-          });
-        } catch {
-          diag = null;
-        }
-        const errorPayload = JSON.stringify({ ...(diag ?? {}), traceUrl, rawError: result.error });
-        await this.prisma.run.update({
-          where: { id: runId },
-          data: {
-            status: "failed",
-            finishedAt: new Date(),
-            error: errorPayload,
-            failureKind: diag?.failureKind ?? "exception",
-          },
-        });
-      } else {
-        await this.prisma.run.update({
-          where: { id: runId },
-          data: {
-            status: result.status,
-            finishedAt: new Date(),
-            error: result.status === "blocked" ? (result.error ?? null) : null,
-            failureKind: result.status === "blocked" ? "blocked" : null,
-          },
-        });
-      }
+      await this.applyResult(runId, code, targetUrl, result);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       await this.prisma.run.update({
         where: { id: runId },
         data: { status: "failed", finishedAt: new Date(), error: msg, failureKind: "exception" },
+      });
+    }
+  }
+
+  /** Shared result applier: status update + (on fail) minio trace upload + Diagnose. */
+  private async applyResult(runId: string, code: string, targetUrl: string, result: { status: string; rawOutput: string; error?: string }): Promise<void> {
+    if (result.status === "failed") {
+      const traceUrl = await this.minio
+        .uploadText(`runs/${runId}/trace.txt`, result.rawOutput)
+        .catch(() => undefined);
+      let diag: { rootCause?: string; recommendedFix?: string; failureKind?: string; confidence?: string } | null = null;
+      try {
+        const { diagnoseFailure } = await import("@ai-verify/diagnose");
+        diag = await diagnoseFailure({ testSource: code, rawOutput: result.rawOutput, targetUrl, error: result.error });
+      } catch {
+        diag = null;
+      }
+      await this.prisma.run.update({
+        where: { id: runId },
+        data: {
+          status: "failed",
+          finishedAt: new Date(),
+          error: JSON.stringify({ ...(diag ?? {}), traceUrl, rawError: result.error }),
+          failureKind: diag?.failureKind ?? "exception",
+        },
+      });
+    } else {
+      await this.prisma.run.update({
+        where: { id: runId },
+        data: {
+          status: result.status,
+          finishedAt: new Date(),
+          error: result.status === "blocked" ? (result.error ?? null) : null,
+          failureKind: result.status === "blocked" ? "blocked" : null,
+        },
       });
     }
   }

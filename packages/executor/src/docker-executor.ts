@@ -38,6 +38,7 @@ export class DockerExecutor implements TestExecutor {
       "--cpus", spec.shmSize ? "2" : (this.opts.cpus ?? "1"),
       "--pids-limit", "256",
       "-e", `TARGET_URL=${spec.targetUrl}`,
+      ...(Object.entries(spec.capturedEnv ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`])),
       "-e", "http_proxy=",
       "-e", "https_proxy=",
       "-e", "HTTP_PROXY=",

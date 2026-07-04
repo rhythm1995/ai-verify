@@ -15,6 +15,8 @@ export interface RunSpec {
   image?: string;
   /** Dev /dev/shm size, e.g. "2g" for Chromium. */
   shmSize?: string;
+  /** Producer-captured vars (DAG) injected as CAPTURED_<key> env. */
+  capturedEnv?: Record<string, string>;
 }
 
 export type RunVerdict = "passed" | "failed" | "blocked";
