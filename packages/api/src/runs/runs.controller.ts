@@ -24,6 +24,12 @@ export class RunsController {
     return this.svc.rerun(id);
   }
 
+  /** SPEC-FE §10 — POST /api/v1/runs/{id}/auto-heal — heal a failed FE test. */
+  @Post(":id/auto-heal")
+  autoHeal(@Param("id") id: string) {
+    return this.svc.autoHeal(id);
+  }
+
   /** SPEC §5.1 / §6.3 — GET /api/v1/runs/{id}/failure — self-consistent bundle. */
   @Get(":id/failure")
   getFailure(@Param("id") id: string) {

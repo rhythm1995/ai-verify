@@ -92,6 +92,33 @@ export class RunsService {
     return this.createRun(test, project);
   }
 
+  /** SPEC-FE §10 — auto-heal: regenerate a failed FE test from its trace, update, rerun. */
+  async autoHeal(runId: string) {
+    const run = await this.prisma.run.findUnique({ where: { id: runId } });
+    if (!run) throw new NotFoundException(`run ${runId} not found`);
+    const test = await this.prisma.test.findUnique({ where: { id: run.testId } });
+    const project = await this.prisma.project.findUnique({ where: { id: run.projectId } });
+    if (!test || !project) throw new NotFoundException(`test/project for run ${runId} not found`);
+
+    let trace = "";
+    try {
+      const diag = run.error ? JSON.parse(run.error) : {};
+      trace = String(diag.rawError ?? run.error ?? "");
+    } catch {
+      trace = run.error ?? "";
+    }
+
+    const { healFeCode } = await import("@ai-verify/codegen");
+    const healed = await healFeCode({ code: test.code, trace, targetUrl: project.baseUrl });
+
+    const updated = await this.prisma.test.update({
+      where: { id: test.id },
+      data: { code: healed, codeVersion: `heal-${Date.now()}` },
+    });
+    const newRun = await this.createRun(updated, project);
+    return { healed: true, testId: updated.id, runId: newRun.id };
+  }
+
   private async execute(runId: string, code: string, targetUrl: string, authConfig: unknown, type: string): Promise<void> {
     try {
       await this.prisma.run.update({
