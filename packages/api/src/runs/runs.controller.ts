@@ -10,4 +10,10 @@ export class RunsController {
   get(@Param("id") id: string) {
     return this.svc.get(id);
   }
+
+  /** SPEC §5.1 / §6.3 — GET /api/v1/runs/{id}/failure — self-consistent bundle. */
+  @Get(":id/failure")
+  getFailure(@Param("id") id: string) {
+    return this.svc.getFailure(id);
+  }
 }

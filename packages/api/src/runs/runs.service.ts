@@ -93,6 +93,37 @@ export class RunsService {
   get(id: string) {
     return this.prisma.run.findUnique({ where: { id } });
   }
+
+  /**
+   * SPEC §6.3 — assemble a self-consistent failure bundle. All artifacts share
+   * the run's snapshotId. P1 inlines rawOutput (minio upload is post-P1).
+   */
+  async getFailure(id: string): Promise<Record<string, unknown> | null> {
+    const run = await this.prisma.run.findUnique({ where: { id } });
+    if (!run) return null;
+    if (run.status !== "failed") {
+      return { verdict: run.status, reason: "no_failing_run", runId: run.id };
+    }
+    const test = await this.prisma.test.findUnique({ where: { id: run.testId } });
+    let diag: { rootCause?: string; recommendedFix?: string; failureKind?: string; confidence?: string } = {};
+    try {
+      diag = run.error ? JSON.parse(run.error) : {};
+    } catch {
+      diag = {};
+    }
+    return {
+      snapshotId: run.snapshotId,
+      runId: run.id,
+      testId: run.testId,
+      verdict: "failed" as const,
+      rootCause: diag.rootCause ?? run.error ?? "",
+      recommendedFix: diag.recommendedFix ?? "",
+      failureKind: run.failureKind ?? diag.failureKind ?? "exception",
+      confidence: diag.confidence ?? "low",
+      testSource: test?.code ?? "",
+      // TODO(P2): traceUrl via minio; rawOutput inlined for now.
+    };
+  }
 }
 
 function resolveAuth(authConfig: unknown): AuthInjection | undefined {

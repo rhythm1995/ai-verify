@@ -26,6 +26,9 @@ importers:
       '@ai-verify/executor':
         specifier: workspace:*
         version: link:../executor
+      '@ai-verify/guard':
+        specifier: workspace:*
+        version: link:../guard
       '@ai-verify/shared':
         specifier: workspace:*
         version: link:../shared

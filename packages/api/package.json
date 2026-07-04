@@ -16,6 +16,7 @@
   "dependencies": {
     "@ai-verify/diagnose": "workspace:*",
     "@ai-verify/executor": "workspace:*",
+    "@ai-verify/guard": "workspace:*",
     "@ai-verify/shared": "workspace:*",
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
