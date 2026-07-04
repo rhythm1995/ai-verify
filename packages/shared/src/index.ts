@@ -1,14 +1,12 @@
 /**
- * @ai-verify/shared — pure types & contracts.
- *
- * Task 1.1: minimal Project type for the monorepo smoke test.
- * Full data models (Team/Test/Run/Step/Snapshot) land in Task 1.3.
+ * @ai-verify/shared — pure types & contracts for the platform.
+ * See SPEC.md §4 (data model), §5.1 (exit codes), §6.3 (failure bundle).
  */
 
-/** A service under test. Maps to one backend codebase + its public API. */
-export interface Project {
-  id: string;
-  name: string;
-  /** Base URL of the service under test (resolved at run time). */
-  baseUrl: string;
-}
+export * from "./models/team.js";
+export * from "./models/project.js";
+export * from "./models/test.js";
+export * from "./models/run.js";
+export * from "./models/step.js";
+export * from "./models/bundle.js";
+export * from "./contract/exit-codes.js";
