@@ -4,6 +4,7 @@ import type { Project, Test } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { TEST_EXECUTOR, type AuthInjection, type TestExecutor } from "@ai-verify/executor";
 import { signTestJwt } from "../auth/jwt-signer";
+import { MinioService } from "../storage/minio.service";
 
 interface InjectionRule {
   injectAs: string;
@@ -17,6 +18,7 @@ export class RunsService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(TEST_EXECUTOR) private readonly executor: TestExecutor,
+    private readonly minio: MinioService,
   ) {}
 
   async createRun(test: Test, project: Project, idempotencyKey?: string) {
@@ -77,6 +79,10 @@ export class RunsService {
       });
 
       if (result.status === "failed") {
+        // SPEC §6.3 — upload raw trace to minio, reference from the bundle.
+        const traceUrl = await this.minio
+          .uploadText(`runs/${runId}/trace.txt`, result.rawOutput)
+          .catch(() => undefined);
         let diag: { rootCause?: string; recommendedFix?: string; failureKind?: string; confidence?: string } | null = null;
         try {
           const { diagnoseFailure } = await import("@ai-verify/diagnose");
@@ -89,12 +95,13 @@ export class RunsService {
         } catch {
           diag = null;
         }
+        const errorPayload = JSON.stringify({ ...(diag ?? {}), traceUrl, rawError: result.error });
         await this.prisma.run.update({
           where: { id: runId },
           data: {
             status: "failed",
             finishedAt: new Date(),
-            error: diag ? JSON.stringify(diag) : (result.error ?? ""),
+            error: errorPayload,
             failureKind: diag?.failureKind ?? "exception",
           },
         });
@@ -145,6 +152,7 @@ export class RunsService {
       failureKind: run.failureKind ?? diag.failureKind ?? "exception",
       confidence: diag.confidence ?? "low",
       testSource: test?.code ?? "",
+      traceUrl: (diag as { traceUrl?: string }).traceUrl,
     };
   }
 }
