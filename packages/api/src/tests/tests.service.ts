@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { PrismaService } from "../prisma/prisma.service";
 import { guardPipeline } from "@ai-verify/guard";
 import type { CreateTestDto } from "./dto/create-test.dto";
+import type { GenerateTestsDto } from "./dto/generate-tests.dto";
 
 @Injectable()
 export class TestsService {
@@ -13,7 +14,6 @@ export class TestsService {
     if (!guard.passed) {
       throw new BadRequestException({ stage: guard.failedStage, errors: guard.errors });
     }
-
     const project = await this.prisma.project.findUnique({ where: { id: dto.projectId } });
     if (!project) throw new NotFoundException(`project ${dto.projectId} not found`);
     return this.prisma.test.create({
@@ -31,6 +31,41 @@ export class TestsService {
     });
   }
 
+  /** SPEC §6.4 — codegen intent → Python tests, each guard-validated before save. */
+  async generate(dto: GenerateTestsDto) {
+    const project = await this.prisma.project.findUnique({ where: { id: dto.projectId } });
+    if (!project) throw new NotFoundException(`project ${dto.projectId} not found`);
+
+    const { generateTests } = await import("@ai-verify/codegen");
+    const generated = await generateTests({
+      intent: dto.intent,
+      targetUrl: project.baseUrl,
+      endpoint: dto.endpoint,
+      authContext: project.authConfig ? JSON.stringify(project.authConfig) : undefined,
+    });
+
+    const created = [];
+    const rejected: { name: string; stage: string; errors: string[] }[] = [];
+    for (const t of generated) {
+      const guard = await guardPipeline(t.code);
+      if (!guard.passed) {
+        rejected.push({ name: t.name, stage: guard.failedStage ?? "?", errors: guard.errors });
+        continue;
+      }
+      const test = await this.prisma.test.create({
+        data: {
+          projectId: dto.projectId,
+          name: t.name,
+          code: t.code,
+          endpoint: t.endpoint ?? null,
+          category: t.category ?? "functional",
+        },
+      });
+      created.push(test);
+    }
+    return { generated: generated.length, created: created.length, rejected, tests: created };
+  }
+
   list(projectId?: string) {
     return this.prisma.test.findMany({
       where: projectId ? { projectId } : undefined,
@@ -42,7 +77,6 @@ export class TestsService {
     return this.prisma.test.findUnique({ where: { id } });
   }
 
-  /** Fetch code + target URL for the executor. */
   async getForRun(id: string) {
     const test = await this.prisma.test.findUnique({ where: { id } });
     if (!test) return null;

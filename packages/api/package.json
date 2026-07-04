@@ -14,6 +14,7 @@
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
+    "@ai-verify/codegen": "workspace:*",
     "@ai-verify/diagnose": "workspace:*",
     "@ai-verify/executor": "workspace:*",
     "@ai-verify/guard": "workspace:*",

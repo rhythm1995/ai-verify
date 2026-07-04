@@ -2,6 +2,7 @@ import { Body, Controller, Get, NotFoundException, Param, Post, Query } from "@n
 import { TestsService } from "./tests.service";
 import { RunsService } from "../runs/runs.service";
 import { CreateTestDto } from "./dto/create-test.dto";
+import { GenerateTestsDto } from "./dto/generate-tests.dto";
 import { TriggerRunDto } from "../runs/dto/trigger-run.dto";
 
 @Controller("tests")
@@ -14,6 +15,12 @@ export class TestsController {
   @Post()
   create(@Body() dto: CreateTestDto) {
     return this.svc.create(dto);
+  }
+
+  /** SPEC §6.4 — POST /api/v1/tests/generate — codegen intent → tests. */
+  @Post("generate")
+  generate(@Body() dto: GenerateTestsDto) {
+    return this.svc.generate(dto);
   }
 
   @Get()
