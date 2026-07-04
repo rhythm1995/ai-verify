@@ -8,7 +8,7 @@ import {
   type Test,
   type Run,
   type FailureBundle,
-} from "../src/index.js";
+} from "../src/index";
 
 describe("exit codes (SPEC §5.1)", () => {
   it("has the documented values", () => {
