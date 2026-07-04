@@ -57,7 +57,7 @@ model Run {
   source         String    @default("api")
   codeVersion    String
   snapshotId     String    @default(cuid())
-  idempotencyKey String?
+  idempotencyKey String?  @unique
   error          String?
   failureKind    String?
   createdAt      DateTime  @default(now())
