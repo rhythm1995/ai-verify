@@ -19,7 +19,7 @@ import {
   type Run,
   type Test,
 } from "@/lib/api";
-import { categoryTone, relativeTime, shortId } from "@/lib/format";
+import { categoryTone, relativeTime, runStatusTone, shortId } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -110,6 +110,7 @@ export default function HomePage() {
 
         <div className="min-w-0">
           {selectedProject ? (
+            <>
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-3">
@@ -143,6 +144,8 @@ export default function HomePage() {
                 )}
               </CardContent>
             </Card>
+            <RunHistory projectId={selectedProject.projectId} />
+            </>
           ) : (
             <EmptyDetail projectsState={projects} />
           )}
@@ -345,6 +348,61 @@ function TestList({
         </li>
       ))}
     </ul>
+  );
+}
+
+function RunHistory({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const [runs, setRuns] = useState<Load<Run>>({ status: "loading" });
+
+  useEffect(() => {
+    let cancelled = false;
+    setRuns({ status: "loading" });
+    apiGet<Run[]>(`/api/v1/runs?projectId=${projectId}&limit=15`)
+      .then((d) => !cancelled && setRuns({ status: "data", data: d ?? [] }))
+      .catch((e: ApiError) => !cancelled && setRuns({ status: "error", error: e.message }));
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm">Recent runs</CardTitle>
+        <CardDescription>Execution history for this project. Click a row to inspect.</CardDescription>
+      </CardHeader>
+      <CardContent className="p-0">
+        {runs.status === "loading" && (
+          <div className="p-4 text-sm text-muted-foreground">Loading…</div>
+        )}
+        {runs.status === "error" && (
+          <div className="p-4 text-sm text-destructive">{runs.error}</div>
+        )}
+        {runs.status === "data" && runs.data.length === 0 && (
+          <div className="p-4 text-sm text-muted-foreground">No runs yet — trigger a test above.</div>
+        )}
+        {runs.status === "data" && runs.data.length > 0 && (
+          <ul role="list" className="divide-y divide-border">
+            {runs.data.map((r) => (
+              <li key={r.runId}>
+                <button
+                  type="button"
+                  onClick={() => router.push(`/runs/${r.runId}`)}
+                  className="flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-accent/60"
+                >
+                  <Badge variant={runStatusTone(r.status)} className="font-mono lowercase">
+                    {r.status}
+                  </Badge>
+                  <span className="font-mono text-xs text-muted-foreground">{shortId(r.runId, 14)}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">{relativeTime(r.createdAt)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

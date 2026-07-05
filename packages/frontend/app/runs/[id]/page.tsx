@@ -50,19 +50,35 @@ export default function RunPage() {
 
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setRun({ status: "loading" });
     setBundle({ status: "loading" });
 
-    apiGet<Run>(`/api/v1/runs/${id}`)
-      .then((data) => !cancelled && setRun({ status: "data", data: data ?? null }))
-      .catch((e: ApiError) => !cancelled && setRun({ status: "error", error: e.message }));
-
-    apiGet<FailureBundle>(`/api/v1/runs/${id}/failure`)
-      .then((data) => !cancelled && setBundle({ status: "data", data: data ?? null }))
-      .catch(() => !cancelled && setBundle({ status: "none" }));
+    async function poll() {
+      try {
+        const data = await apiGet<Run>(`/api/v1/runs/${id}`);
+        if (cancelled) return;
+        setRun({ status: "data", data: data ?? null });
+        const st = data?.status;
+        if (data && (st === "queued" || st === "running")) {
+          // keep refreshing until terminal
+          timer = setTimeout(poll, 1500);
+        } else if (data?.status === "failed") {
+          apiGet<FailureBundle>(`/api/v1/runs/${id}/failure`)
+            .then((b) => !cancelled && setBundle({ status: "data", data: b ?? null }))
+            .catch(() => !cancelled && setBundle({ status: "none" }));
+        } else {
+          setBundle({ status: "none" });
+        }
+      } catch (e) {
+        if (!cancelled) setRun({ status: "error", error: (e as ApiError).message });
+      }
+    }
+    poll();
 
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
   }, [id]);
 

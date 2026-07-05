@@ -1,6 +1,6 @@
 {
   "/_not-found/page": "/_not-found",
-  "/page": "/",
   "/generate/page": "/generate",
-  "/runs/[id]/page": "/runs/[id]"
+  "/runs/[id]/page": "/runs/[id]",
+  "/page": "/"
 }

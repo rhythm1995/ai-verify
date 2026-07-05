@@ -185,6 +185,19 @@ export class RunsService {
     return r ? toRun(r) : null;
   }
 
+  /** SPEC §5.1 — list runs, optionally filtered by project or test. */
+  async list(opts: { projectId?: string; testId?: string; limit?: number } = {}) {
+    const where: { projectId?: string; testId?: string } = {};
+    if (opts.projectId) where.projectId = opts.projectId;
+    if (opts.testId) where.testId = opts.testId;
+    const rows = await this.prisma.run.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: Math.min(opts.limit ?? 50, 200),
+    });
+    return rows.map(toRun);
+  }
+
   async getFailure(id: string): Promise<Record<string, unknown> | null> {
     const run = await this.prisma.run.findUnique({ where: { id } });
     if (!run) return null;

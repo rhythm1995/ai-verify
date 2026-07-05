@@ -1,10 +1,24 @@
-import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
 import { RunsService } from "./runs.service";
 import { BatchRunDto } from "./dto/batch-run.dto";
 
 @Controller("runs")
 export class RunsController {
   constructor(private readonly svc: RunsService) {}
+
+  /** SPEC §5.1 — GET /api/v1/runs?projectId=&testId=&limit= — run history. */
+  @Get()
+  list(
+    @Query("projectId") projectId?: string,
+    @Query("testId") testId?: string,
+    @Query("limit") limit?: string,
+  ) {
+    return this.svc.list({
+      projectId,
+      testId,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
 
   /** SPEC §5.1 — GET /api/v1/runs/{id}. */
   @Get(":id")
