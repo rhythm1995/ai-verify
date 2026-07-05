@@ -9,3 +9,7 @@ dist/
 coverage/
 .vscode/
 .idea/
+
+# TestSprite reference (not our code)
+Docs/
+testsprite-cli/
