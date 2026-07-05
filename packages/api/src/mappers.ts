@@ -38,6 +38,7 @@ export const toRun = (r: Run) => ({
   idempotencyKey: r.idempotencyKey,
   error: r.error,
   failureKind: r.failureKind,
+  logs: r.logs,
   createdAt: r.createdAt,
   startedAt: r.startedAt,
   finishedAt: r.finishedAt,

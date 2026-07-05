@@ -17,6 +17,8 @@ export interface RunSpec {
   shmSize?: string;
   /** Producer-captured vars (DAG) injected as CAPTURED_<key> env. */
   capturedEnv?: Record<string, string>;
+  /** Live stdout/stderr chunks (observability). */
+  onLog?: (chunk: string) => void;
 }
 
 export type RunVerdict = "passed" | "failed" | "blocked";

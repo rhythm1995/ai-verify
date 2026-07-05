@@ -58,7 +58,7 @@ export class DockerExecutor implements TestExecutor {
     ];
 
     try {
-      const { stdout, stderr, status, timedOut } = await runDocker(args, spec.timeoutMs);
+      const { stdout, stderr, status, timedOut } = await runDocker(args, spec.timeoutMs, spec.onLog);
       if (timedOut) {
         return { status: "blocked", steps: [], rawOutput: stdout + stderr, error: "timeout" };
       }
@@ -83,6 +83,7 @@ export class DockerExecutor implements TestExecutor {
 function runDocker(
   args: string[],
   timeoutMs: number,
+  onLog?: (chunk: string) => void,
 ): Promise<{ stdout: string; stderr: string; status: number | null; timedOut: boolean }> {
   return new Promise((resolve) => {
     const child = spawn("docker", args, {});
@@ -94,10 +95,14 @@ function runDocker(
       child.kill("SIGKILL");
     }, timeoutMs);
     child.stdout.on("data", (d) => {
-      stdout += d.toString();
+      const s = d.toString();
+      stdout += s;
+      onLog?.(s);
     });
     child.stderr.on("data", (d) => {
-      stderr += d.toString();
+      const s = d.toString();
+      stderr += s;
+      onLog?.(s);
     });
     child.on("error", () => {
       clearTimeout(timer);

@@ -47,6 +47,7 @@ export default function RunPage() {
 
   const [run, setRun] = useState<Single>({ status: "loading" });
   const [bundle, setBundle] = useState<BundleState>({ status: "loading" });
+  const [logs, setLogs] = useState<string>("");
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +60,9 @@ export default function RunPage() {
         const data = await apiGet<Run>(`/api/v1/runs/${id}`);
         if (cancelled) return;
         setRun({ status: "data", data: data ?? null });
+        apiGet<{ logs: string }>(`/api/v1/runs/${id}/logs`)
+          .then((l) => !cancelled && setLogs(l.logs ?? ""))
+          .catch(() => {});
         const st = data?.status;
         if (data && (st === "queued" || st === "running")) {
           // keep refreshing until terminal
@@ -102,13 +106,13 @@ export default function RunPage() {
       ) : !run.data ? (
         <EmptyState title="Run not found" description={`No run with id ${shortId(id, 16)}.`} />
       ) : (
-        <RunDetail run={run.data} bundle={bundle} />
+        <RunDetail run={run.data} bundle={bundle} logs={logs} />
       )}
     </div>
   );
 }
 
-function RunDetail({ run, bundle }: { run: Run; bundle: BundleState }) {
+function RunDetail({ run, bundle, logs }: { run: Run; bundle: BundleState; logs: string }) {
   return (
     <>
       <Card>
@@ -152,6 +156,8 @@ function RunDetail({ run, bundle }: { run: Run; bundle: BundleState }) {
           )}
         </CardContent>
       </Card>
+
+      <LogsCard logs={logs} status={run.status} />
 
       {bundle.status === "loading" && run.status === "failed" && (
         <Card>
@@ -252,6 +258,30 @@ function FailureBundleCard({ bundle }: { bundle: FailureBundle }) {
             <ExternalLink />
           </a>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function LogsCard({ logs, status }: { logs: string; status: RunStatus }) {
+  const live = status === "queued" || status === "running";
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle className="text-sm">Execution logs</CardTitle>
+            <CardDescription>
+              {live ? "Live stdout/stderr from the test runner." : "Captured output from the run."}
+            </CardDescription>
+          </div>
+          {live && <LoaderCircle className="size-4 animate-spin text-muted-foreground" />}
+        </div>
+      </CardHeader>
+      <CardContent>
+        <pre className="max-h-96 overflow-auto rounded-md border border-border bg-background/60 p-4 font-mono text-xs leading-relaxed">
+          {logs || "(waiting for output…)"}
+        </pre>
       </CardContent>
     </Card>
   );

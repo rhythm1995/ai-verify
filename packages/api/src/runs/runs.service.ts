@@ -65,6 +65,7 @@ export class RunsService {
         });
         runs.push(run);
         const isFe = t.type === "frontend";
+        const collector = this.startLogCollector(run.id);
         const result = await this.executor.run({
           code: t.code,
           targetUrl: project.baseUrl,
@@ -72,7 +73,9 @@ export class RunsService {
           capturedEnv: captured,
           timeoutMs: isFe ? 120000 : 60000,
           ...(isFe ? { image: "ai-verify/fe-runner:latest", shmSize: "2g" } : {}),
+          onLog: collector.onLog,
         });
+        await collector.finalize();
         await this.applyResult(run.id, t.code, project.baseUrl, result);
         Object.assign(
           captured,
@@ -128,13 +131,16 @@ export class RunsService {
       });
       const authInjection = resolveAuth(authConfig);
       const isFe = type === "frontend";
+      const collector = this.startLogCollector(runId);
       const result = await this.executor.run({
         code,
         targetUrl,
         authInjection,
         timeoutMs: isFe ? 120000 : 60000,
         ...(isFe ? { image: "ai-verify/fe-runner:latest", shmSize: "2g" } : {}),
+        onLog: collector.onLog,
       });
+      await collector.finalize();
       await this.applyResult(runId, code, targetUrl, result);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -183,6 +189,31 @@ export class RunsService {
   async get(id: string) {
     const r = await this.prisma.run.findUnique({ where: { id } });
     return r ? toRun(r) : null;
+  }
+
+  async getLogs(id: string): Promise<{ logs: string }> {
+    const r = await this.prisma.run.findUnique({ where: { id }, select: { logs: true } });
+    return { logs: r?.logs ?? "" };
+  }
+
+  /** Live-log collector: buffers executor stdout/stderr, flushes to run.logs every 1s. */
+  private startLogCollector(runId: string): { onLog: (chunk: string) => void; finalize: () => Promise<void> } {
+    let buf = "";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      timer = undefined;
+      if (buf) this.prisma.run.update({ where: { id: runId }, data: { logs: buf } }).catch(() => {});
+    };
+    return {
+      onLog: (chunk: string) => {
+        buf += chunk;
+        if (!timer) timer = setTimeout(flush, 1000);
+      },
+      finalize: async () => {
+        if (timer) clearTimeout(timer);
+        if (buf) await this.prisma.run.update({ where: { id: runId }, data: { logs: buf } }).catch(() => {});
+      },
+    };
   }
 
   /** SPEC §5.1 — list runs, optionally filtered by project or test. */

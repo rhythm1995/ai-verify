@@ -49,4 +49,10 @@ export class RunsController {
   getFailure(@Param("id") id: string) {
     return this.svc.getFailure(id);
   }
+
+  /** GET /api/v1/runs/{id}/logs — live execution logs (observability). */
+  @Get(":id/logs")
+  getLogs(@Param("id") id: string) {
+    return this.svc.getLogs(id);
+  }
 }
