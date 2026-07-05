@@ -75,6 +75,13 @@ def check(code: str) -> dict:
     if not has_assertion:
         errors.append("no assert/raise: test must verify something")
 
+    # JSON-ism: bare true/false/null names crash Python at runtime (NameError).
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in {"true", "false", "null"}:
+            errors.append(
+                f"JSON-ism: '{node.id}' is not valid Python (use True/False/None)"
+            )
+
     return {"ok": len(errors) == 0, "errors": errors}
 
 

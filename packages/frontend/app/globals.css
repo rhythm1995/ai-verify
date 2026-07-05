@@ -1,0 +1,116 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * Dark-devtool theme, locked. This is an internal engineering tool, not a
+ * marketing surface, so we ship a single dark mode by explicit decision
+ * (no light variant, no theme toggle). Tokens live in :root and the .dark
+ * class is mirrored on <html> so shadcn primitives keep working.
+ */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* System font stacks: robust (no build-time font fetch), and the devtool
+     convention. Hierarchy comes from size/weight/spacing, not the family. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", Menlo,
+    Consolas, monospace;
+}
+
+:root,
+.dark {
+  --radius: 0.625rem; /* 10px - one radius scale, applied everywhere */
+
+  /* Surfaces: dark navy, slightly lifting from page → card → popover. */
+  --background: oklch(0.19 0.022 264);
+  --foreground: oklch(0.93 0.012 250);
+  --card: oklch(0.23 0.022 264);
+  --card-foreground: oklch(0.93 0.012 250);
+  --popover: oklch(0.21 0.022 264);
+  --popover-foreground: oklch(0.93 0.012 250);
+
+  /* Primary action: a deep blue that clears WCAG AA against white label text. */
+  --primary: oklch(0.55 0.19 256);
+  --primary-foreground: oklch(0.98 0.005 250);
+
+  --secondary: oklch(0.3 0.022 264);
+  --secondary-foreground: oklch(0.93 0.012 250);
+
+  --muted: oklch(0.27 0.022 264);
+  --muted-foreground: oklch(0.7 0.018 255);
+
+  --accent: oklch(0.34 0.03 264);
+  --accent-foreground: oklch(0.95 0.012 250);
+
+  /* Status colors drive verdict / run-state badges. */
+  --destructive: oklch(0.67 0.2 25);
+  --destructive-foreground: oklch(0.98 0.005 250);
+  --success: oklch(0.72 0.16 150);
+  --success-foreground: oklch(0.16 0.04 150);
+  --warning: oklch(0.8 0.15 85);
+  --warning-foreground: oklch(0.2 0.05 85);
+
+  --border: oklch(0.32 0.02 264 / 0.7);
+  --input: oklch(0.32 0.02 264);
+  --ring: oklch(0.55 0.19 256 / 0.55);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  /* Tabular figures everywhere numbers live (run counts, timestamps, ids). */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+}
+
+/* Honor reduced-motion: collapse spinners, skeleton pulses, and active-scale
+   transitions to static for users who ask for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

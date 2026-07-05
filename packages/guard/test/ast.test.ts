@@ -47,4 +47,10 @@ describe("AST guard (stage ①)", () => {
     const res = await astCheck(`def t(:\n`);
     expect(res.ok).toBe(false);
   });
+
+  it("rejects JSON-ism true/false/null (Python NameError)", async () => {
+    const res = await astCheck(`x = true\nassert x\n`);
+    expect(res.ok).toBe(false);
+    expect(res.errors.join()).toMatch(/JSON-ism|true.*Python/);
+  });
 });

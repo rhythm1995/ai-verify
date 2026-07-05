@@ -36,6 +36,7 @@ export async function generateTests(input: CodegenInput): Promise<GeneratedTest[
     "- one `def test_X():` per file, MUST call it at the bottom",
     "- assert on status code AND a response body field",
     "- DO NOT import subprocess/eval/exec/os.system; allowed imports: requests, json, os, sys, datetime",
+    "- Python booleans/None are True/False/None (capitalized); NEVER true/false/null (that is JSON, it crashes Python)",
     'Output ONLY a JSON array: [{"name": string, "code": string, "endpoint"?: string, "category": "functional"|"auth"|"error"|"boundary"|"security"}]. No prose.',
   ].join("\n");
 
