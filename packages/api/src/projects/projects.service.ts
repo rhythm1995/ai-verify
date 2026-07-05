@@ -1,12 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { toProject } from "../mappers";
 import type { CreateProjectDto } from "./dto/create-project.dto";
 
 @Injectable()
 export class ProjectsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(dto: CreateProjectDto) {
+  async create(dto: CreateProjectDto) {
     const authConfig = dto.authSecret
       ? {
           authDescription: dto.authDescription ?? "self-sign HS256 Bearer",
@@ -24,7 +25,7 @@ export class ProjectsService {
         }
       : { authDescription: dto.authDescription ?? "" };
 
-    return this.prisma.project.create({
+    return toProject(await this.prisma.project.create({
       data: {
         teamId: dto.teamId,
         name: dto.name,
@@ -39,14 +40,15 @@ export class ProjectsService {
               }
             : undefined,
       },
-    });
+    }));
   }
 
-  list() {
-    return this.prisma.project.findMany({ orderBy: { createdAt: "desc" } });
+  async list() {
+    return (await this.prisma.project.findMany({ orderBy: { createdAt: "desc" } })).map(toProject);
   }
 
-  get(id: string) {
-    return this.prisma.project.findUnique({ where: { id } });
+  async get(id: string) {
+    const p = await this.prisma.project.findUnique({ where: { id } });
+    return p ? toProject(p) : null;
   }
 }

@@ -6,6 +6,7 @@ import { TEST_EXECUTOR, type AuthInjection, type TestExecutor } from "@ai-verify
 import { signTestJwt } from "../auth/jwt-signer";
 import { MinioService } from "../storage/minio.service";
 import { computeWaves, parseCaptured } from "./dag";
+import { toRun } from "../mappers";
 
 interface InjectionRule {
   injectAs: string;
@@ -38,7 +39,7 @@ export class RunsService {
       },
     });
     void this.execute(run.id, test.code, project.baseUrl, project.authConfig, test.type);
-    return run;
+    return toRun(run);
   }
 
   /** SPEC §6.5 — wave-ordered run: setup → topo(tests) → teardown, captured vars flow forward. */
@@ -79,7 +80,7 @@ export class RunsService {
         );
       }
     }
-    return { dispatched: runs.length, runs, waves: waves.length };
+    return { dispatched: runs.length, runs: runs.map(toRun), waves: waves.length };
   }
 
   /** SPEC §5.1 — rerun: replay the test of an existing run. */
@@ -116,7 +117,7 @@ export class RunsService {
       data: { code: healed, codeVersion: `heal-${Date.now()}` },
     });
     const newRun = await this.createRun(updated, project);
-    return { healed: true, testId: updated.id, runId: newRun.id };
+    return { healed: true, testId: updated.id, runId: (newRun as { runId: string }).runId };
   }
 
   private async execute(runId: string, code: string, targetUrl: string, authConfig: unknown, type: string): Promise<void> {
@@ -179,8 +180,9 @@ export class RunsService {
     }
   }
 
-  get(id: string) {
-    return this.prisma.run.findUnique({ where: { id } });
+  async get(id: string) {
+    const r = await this.prisma.run.findUnique({ where: { id } });
+    return r ? toRun(r) : null;
   }
 
   async getFailure(id: string): Promise<Record<string, unknown> | null> {
