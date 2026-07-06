@@ -7,7 +7,9 @@ export const toProject = (p: Project) => ({
   name: p.name,
   baseUrl: p.baseUrl,
   authConfig: p.authConfig,
+  uiAuthConfig: p.uiAuthConfig,
   discoveryConfig: p.discoveryConfig,
+  codePath: p.codePath,
   createdAt: p.createdAt,
 });
 

@@ -8,7 +8,8 @@ export type FailureKind =
   | "blocked"
   | "exception"
   | "product-bug"
-  | "plan-quality";
+  | "plan-quality"
+  | "ui-drift";
 
 /**
  * Self-consistent, run-scoped failure diagnostic. Every artifact shares one

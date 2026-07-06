@@ -1,0 +1,41 @@
+{
+  "_comment": "ai-verify FE runner seccomp profile (C5). Looser than BE: Chromium needs clone3/user namespaces to launch its sandbox, so those stay allowed. Still blocks kernel keyring, mount, ptrace, module-loading, kexec, bpf, perf, and time syscalls. defaultAction ALLOW.",
+  "defaultAction": "SCMP_ACT_ALLOW",
+  "defaultErrnoRet": 1,
+  "architectures": ["SCMP_ARCH_X86_64", "SCMP_ARCH_X86", "SCMP_ARCH_X32"],
+  "syscalls": [
+    {
+      "names": [
+        "keyctl",
+        "add_key",
+        "request_key",
+        "ptrace",
+        "process_vm_readv",
+        "process_vm_writev",
+        "mount",
+        "umount2",
+        "pivot_root",
+        "swapon",
+        "swapoff",
+        "reboot",
+        "kexec_load",
+        "kexec_file_load",
+        "open_by_handle_at",
+        "init_module",
+        "finit_module",
+        "delete_module",
+        "iopl",
+        "ioperm",
+        "nfsservctl",
+        "perf_event_open",
+        "fanotify_init",
+        "lookup_dcookie",
+        "bpf",
+        "settimeofday",
+        "stime",
+        "clock_settime"
+      ],
+      "action": "SCMP_ACT_ERRNO"
+    }
+  ]
+}

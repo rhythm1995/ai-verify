@@ -17,6 +17,8 @@ export interface RunSpec {
   shmSize?: string;
   /** Producer-captured vars (DAG) injected as CAPTURED_<key> env. */
   capturedEnv?: Record<string, string>;
+  /** C16: browser login state JSON (uiAuthConfig) injected as BROWSER_AUTH_JSON for FE. */
+  browserAuth?: string;
   /** Live stdout/stderr chunks (observability). */
   onLog?: (chunk: string) => void;
 }
@@ -35,6 +37,10 @@ export interface RunResult {
   steps: RunStepResult[];
   rawOutput: string;
   error?: string;
+  /** C14: DOM snapshot text captured at the FE failure point. */
+  domSnapshot?: string;
+  /** C14: temp dir holding FE artifacts (screenshot.png / trace.zip). Caller uploads + cleans. */
+  artifactsDir?: string;
 }
 
 export interface TestExecutor {

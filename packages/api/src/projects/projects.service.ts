@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { toProject } from "../mappers";
 import type { CreateProjectDto } from "./dto/create-project.dto";
@@ -6,6 +7,20 @@ import type { CreateProjectDto } from "./dto/create-project.dto";
 @Injectable()
 export class ProjectsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * SPEC §6.0 — Auth Agent (C3). Compile a natural-language auth description
+   * into a structured injection rule, persist it on the project, and return it.
+   */
+  async compileAuth(id: string, description: string) {
+    const project = await this.prisma.project.findUnique({ where: { id } });
+    if (!project) throw new NotFoundException(`project ${id} not found`);
+    const { compileAuth } = await import("@ai-verify/codegen");
+    const { injectionRule } = await compileAuth({ description });
+    const authConfig = { authDescription: description, injectionRule } as unknown as Prisma.InputJsonValue;
+    await this.prisma.project.update({ where: { id }, data: { authConfig } });
+    return { projectId: id, authConfig };
+  }
 
   async create(dto: CreateProjectDto) {
     const authConfig = dto.authSecret

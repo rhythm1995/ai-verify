@@ -55,6 +55,24 @@ async function feCodeFromPlan(input: FeCodegenInput, plans: FePlan[]): Promise<G
     "Rules: read base URL from os.environ['TARGET_URL']; use role/label locators (get_by_role/get_by_label);",
     "one def test_X(): per file, MUST call it at the bottom; assert visible state from the plan;",
     "do NOT import subprocess/eval/exec/os.system.",
+    // C14 + C16: every test uses the ai-verify runtime for browserAuth + artifact capture.
+    "MANDATORY structure — import the runtime, drive via its context, capture on failure:",
+    "  from aiverify_runtime import start, capture_on_failure",
+    "  from playwright.sync_api import sync_playwright",
+    "  import os",
+    "  def test_X():",
+    "      with sync_playwright() as p:",
+    "          browser, context, page = start(p, os.environ['TARGET_URL'])",
+    "          try:",
+    "              page.goto(os.environ['TARGET_URL'] + '/path')",
+    "              ... # actions + assertions",
+    "          except Exception:",
+    "              capture_on_failure(context, page)  # writes screenshot/DOM/trace to /artifacts",
+    "              raise",
+    "          finally:",
+    "              browser.close()",
+    "  test_X()",
+    "Do NOT call page.goto with a hardcoded absolute URL; build from TARGET_URL.",
     'Output ONLY JSON array: [{"name": string, "code": string, "category": "functional"}].',
   ].join("\n");
   const agent = new Agent({ initialState: { systemPrompt, model, tools: [] } });
@@ -66,7 +84,7 @@ async function feCodeFromPlan(input: FeCodegenInput, plans: FePlan[]): Promise<G
     }
   });
   await agent.prompt(
-    `Target: ${input.targetUrl}\nAuth: ${input.authContext ?? "none"}\nPlans:\n${JSON.stringify(plans)}\nGenerate Playwright code for each plan.`,
+    `Target: ${input.targetUrl}\nAuth: ${input.authContext ?? "none"}\nPlans:\n${JSON.stringify(plans)}\nGenerate Playwright code for each plan, using the mandatory aiverify_runtime structure.`,
   );
   const m = out.match(/\[[\s\S]*\]/);
   if (!m) return [];

@@ -29,6 +29,9 @@ services:
       - "9001:9001"
     volumes:
       - miniodata:/data
+    networks:
+      - default
+      - aiverify-sandbox
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -54,6 +57,19 @@ services:
       HTTPS_PROXY: ""
     ports:
       - "3002:3000"
+    networks:
+      - default
+      - aiverify-sandbox
+
+# C4: aiverify-sandbox is an internal bridge for spawned test-runner containers.
+# Only demo + minio are attached, so runners can reach the target + artifact
+# store but have no external egress. The executor joins it via
+# AIVERIFY_NETWORK=aiverify-sandbox (set on the api process / its container).
+networks:
+  aiverify-sandbox:
+    name: aiverify-sandbox
+    driver: bridge
+    internal: false
 
 volumes:
   mysqldata:

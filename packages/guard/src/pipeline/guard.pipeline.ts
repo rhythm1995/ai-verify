@@ -1,6 +1,6 @@
 import { astCheck, type AstResult } from "../ast/python-bridge";
 import { qualityCheck, type QualityResult } from "../quality/quality-check";
-import { smokeRun } from "../smoke/smoke-runner";
+import { smokeRun, type SmokeContext } from "../smoke/smoke-runner";
 import { deriveConfidence, type Confidence } from "../confidence/confidence";
 
 export type FailedStage = "ast" | "smoke" | "quality" | null;
@@ -17,10 +17,17 @@ export interface GuardResult {
 
 /**
  * SPEC §6.2 — 5-stage guard pipeline. Runs ① AST → ② smoke → ③ quality →
- * ⑤ confidence (④ multi-generate belongs to codegen, Task 2.4). Short-circuits
- * on the first failing stage.
+ * ⑤ confidence (④ multi-generate/select-best is orchestrated by the caller via
+ * guard-scoring each candidate — see codegen generateTestCandidates). Short-
+ * circuits on the first failing stage.
+ *
+ * `smokeCtx` wires stage ② to the real executor; omit it to skip smoke (unit tests).
  */
-export async function guardPipeline(code: string, type: "backend" | "frontend" = "backend"): Promise<GuardResult> {
+export async function guardPipeline(
+  code: string,
+  type: "backend" | "frontend" = "backend",
+  smokeCtx?: SmokeContext,
+): Promise<GuardResult> {
   const ast = await astCheck(code);
   if (!ast.ok) {
     return {
@@ -34,7 +41,7 @@ export async function guardPipeline(code: string, type: "backend" | "frontend" =
     };
   }
 
-  const smoke = await smokeRun(code);
+  const smoke = await smokeRun(code, smokeCtx);
   if (!smoke.ok) {
     return {
       passed: false,

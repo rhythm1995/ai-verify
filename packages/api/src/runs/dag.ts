@@ -18,6 +18,27 @@ export function computeWaves(tests: Test[]): Test[][] {
   return waves.filter((w) => w.length > 0);
 }
 
+/**
+ * C13 — split waves into middle (setup + topo-ordered tests) and teardown, with
+ * teardown REVERSED (last-created resource is torn down first, mirroring stack
+ * unwinding). `runAll` runs middle in try / teardown in finally so cleanup always
+ * runs even when a middle wave fails.
+ */
+export function splitWaves(tests: Test[]): { middle: Test[][]; teardown: Test[] } {
+  const asArr = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : []);
+  const setups = tests.filter((t) => t.setup === "setup");
+  const middles = tests.filter((t) => t.setup === "test");
+  const teardowns = tests.filter((t) => t.setup === "teardown");
+
+  const middle: Test[][] = [];
+  if (setups.length) middle.push(setups);
+  middle.push(...topoWaves(middles, asArr));
+  return {
+    middle: middle.filter((w) => w.length > 0),
+    teardown: teardowns.reverse(),
+  };
+}
+
 function topoWaves(tests: Test[], asArr: (v: unknown) => string[]): Test[][] {
   const waves: Test[][] = [];
   let remaining = [...tests];

@@ -1,0 +1,49 @@
+{
+  "_comment": "ai-verify BE runner seccomp profile (C5). Blacklist mode: defaultAction ALLOW (so Python/pytest/requests keep working), with a deny list of kernel-keyring, mount, ptrace, namespace-creation, module, kexec, bpf, perf, and time syscalls. ERRNO makes violations fail-safe without crashing the daemon. FE (Playwright/Chromium) needs clone3/user-namespace, so it uses the looser aiverify-fe.json.",
+  "defaultAction": "SCMP_ACT_ALLOW",
+  "defaultErrnoRet": 1,
+  "architectures": ["SCMP_ARCH_X86_64", "SCMP_ARCH_X86", "SCMP_ARCH_X32"],
+  "syscalls": [
+    {
+      "names": [
+        "keyctl",
+        "add_key",
+        "request_key",
+        "ptrace",
+        "process_vm_readv",
+        "process_vm_writev",
+        "mount",
+        "umount2",
+        "pivot_root",
+        "swapon",
+        "swapoff",
+        "reboot",
+        "kexec_load",
+        "kexec_file_load",
+        "open_by_handle_at",
+        "init_module",
+        "finit_module",
+        "delete_module",
+        "iopl",
+        "ioperm",
+        "nfsservctl",
+        "vmsplice",
+        "perf_event_open",
+        "fanotify_init",
+        "lookup_dcookie",
+        "mbind",
+        "move_pages",
+        "set_mempolicy",
+        "bpf",
+        "clone3",
+        "unshare",
+        "setns",
+        "settimeofday",
+        "stime",
+        "clock_settime",
+        "personality"
+      ],
+      "action": "SCMP_ACT_ERRNO"
+    }
+  ]
+}

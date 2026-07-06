@@ -20,4 +20,10 @@ export class ProjectsController {
   get(@Param("id") id: string) {
     return this.svc.get(id);
   }
+
+  /** SPEC §6.0 — Auth Agent (C3): NL description → structured injection rule. */
+  @Post(":id/auth/compile")
+  compileAuth(@Param("id") id: string, @Body() body: { description: string }) {
+    return this.svc.compileAuth(id, body.description ?? "");
+  }
 }

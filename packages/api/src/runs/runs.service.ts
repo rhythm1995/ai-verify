@@ -1,19 +1,15 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import type { Project, Test } from "@prisma/client";
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import type { Project, Run, Test } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { TEST_EXECUTOR, type AuthInjection, type TestExecutor } from "@ai-verify/executor";
-import { signTestJwt } from "../auth/jwt-signer";
+import { TEST_EXECUTOR, type RunResult, type TestExecutor } from "@ai-verify/executor";
+import { resolveAuth } from "../auth/resolve-auth";
 import { MinioService } from "../storage/minio.service";
-import { computeWaves, parseCaptured } from "./dag";
+import { splitWaves, parseCaptured } from "./dag";
+import { parseStepBundle } from "./parse-steps";
 import { toRun } from "../mappers";
-
-interface InjectionRule {
-  injectAs: string;
-  headerName: string;
-  tokenPrefix: string;
-  tokenSource?: { kind: string; secret?: string };
-}
 
 @Injectable()
 export class RunsService {
@@ -38,52 +34,90 @@ export class RunsService {
         status: "queued",
       },
     });
-    void this.execute(run.id, test.code, project.baseUrl, project.authConfig, test.type);
+    void this.execute(run.id, test.code, project.baseUrl, project.authConfig, project.uiAuthConfig, test.type);
     return toRun(run);
   }
 
-  /** SPEC §6.5 — wave-ordered run: setup → topo(tests) → teardown, captured vars flow forward. */
+  /**
+   * SPEC §6.5 — wave-ordered run: setup → topo(tests) → teardown, captured vars
+   * flow forward. C13: teardown runs in finally (best-effort cleanup even if a
+   * middle wave fails) and in reverse order (last-created first).
+   */
   async runAll(projectId: string) {
     const project = await this.prisma.project.findUnique({ where: { id: projectId } });
     if (!project) throw new NotFoundException(`project ${projectId} not found`);
     const tests = await this.prisma.test.findMany({ where: { projectId } });
-    const waves = computeWaves(tests);
+    const { middle, teardown } = splitWaves(tests);
     const captured: Record<string, string> = {};
     const authInjection = resolveAuth(project.authConfig);
-    const runs = [];
-    for (const wave of waves) {
+    const runs: Run[] = [];
+    let middleFailed = false;
+
+    const runOne = async (t: Test) => {
+      const run = await this.prisma.run.create({
+        data: {
+          testId: t.id,
+          projectId,
+          source: "api",
+          codeVersion: t.codeVersion,
+          idempotencyKey: `auto_${randomUUID()}`,
+          status: "queued",
+        },
+      });
+      runs.push(run);
+      const isFe = t.type === "frontend";
+      const collector = this.startLogCollector(run.id);
+      const result = await this.executor.run({
+        code: t.code,
+        targetUrl: project.baseUrl,
+        authInjection,
+        capturedEnv: captured,
+        timeoutMs: isFe ? 120000 : 60000,
+        ...(isFe
+          ? { image: "ai-verify/fe-runner:latest", shmSize: "2g", browserAuth: project.uiAuthConfig ? JSON.stringify(project.uiAuthConfig) : undefined }
+          : {}),
+        onLog: collector.onLog,
+      });
+      await collector.finalize();
+      if (isFe) await this.collectFeArtifacts(run.id, result);
+      await this.applyResult(run.id, t.code, project.baseUrl, result, isFe ? "frontend" : "backend");
+      Object.assign(
+        captured,
+        parseCaptured(result.rawOutput, Array.isArray(t.produces) ? (t.produces as string[]) : []),
+      );
+      return result.status;
+    };
+
+    // Middle waves: setup + topo-ordered tests.
+    for (const wave of middle) {
       for (const t of wave) {
-        const run = await this.prisma.run.create({
-          data: {
-            testId: t.id,
-            projectId,
-            source: "api",
-            codeVersion: t.codeVersion,
-            idempotencyKey: `auto_${randomUUID()}`,
-            status: "queued",
-          },
-        });
-        runs.push(run);
-        const isFe = t.type === "frontend";
-        const collector = this.startLogCollector(run.id);
-        const result = await this.executor.run({
-          code: t.code,
-          targetUrl: project.baseUrl,
-          authInjection,
-          capturedEnv: captured,
-          timeoutMs: isFe ? 120000 : 60000,
-          ...(isFe ? { image: "ai-verify/fe-runner:latest", shmSize: "2g" } : {}),
-          onLog: collector.onLog,
-        });
-        await collector.finalize();
-        await this.applyResult(run.id, t.code, project.baseUrl, result);
-        Object.assign(
-          captured,
-          parseCaptured(result.rawOutput, Array.isArray(t.produces) ? (t.produces as string[]) : []),
-        );
+        try {
+          const status = await runOne(t);
+          if (status === "failed" || status === "blocked") middleFailed = true;
+        } catch {
+          middleFailed = true;
+        }
       }
     }
-    return { dispatched: runs.length, runs: runs.map(toRun), waves: waves.length };
+
+    // Teardown: best-effort, always runs (even after a middle failure).
+    const teardownStatus: { testId: string; status: string }[] = [];
+    for (const t of teardown) {
+      try {
+        const status = await runOne(t);
+        teardownStatus.push({ testId: t.id, status });
+      } catch (e) {
+        teardownStatus.push({ testId: t.id, status: `teardown-error: ${e instanceof Error ? e.message : String(e)}` });
+      }
+    }
+
+    return {
+      dispatched: runs.length,
+      runs: runs.map(toRun),
+      waves: middle.length + (teardown.length ? 1 : 0),
+      middleFailed,
+      teardown: teardownStatus,
+    };
   }
 
   /** SPEC §5.1 — rerun: replay the test of an existing run. */
@@ -123,7 +157,7 @@ export class RunsService {
     return { healed: true, testId: updated.id, runId: (newRun as { runId: string }).runId };
   }
 
-  private async execute(runId: string, code: string, targetUrl: string, authConfig: unknown, type: string): Promise<void> {
+  private async execute(runId: string, code: string, targetUrl: string, authConfig: unknown, uiAuthConfig: unknown, type: string): Promise<void> {
     try {
       await this.prisma.run.update({
         where: { id: runId },
@@ -137,11 +171,14 @@ export class RunsService {
         targetUrl,
         authInjection,
         timeoutMs: isFe ? 120000 : 60000,
-        ...(isFe ? { image: "ai-verify/fe-runner:latest", shmSize: "2g" } : {}),
+        ...(isFe
+          ? { image: "ai-verify/fe-runner:latest", shmSize: "2g", browserAuth: uiAuthConfig ? JSON.stringify(uiAuthConfig) : undefined }
+          : {}),
         onLog: collector.onLog,
       });
       await collector.finalize();
-      await this.applyResult(runId, code, targetUrl, result);
+      if (isFe) await this.collectFeArtifacts(runId, result);
+      await this.applyResult(runId, code, targetUrl, result, isFe ? "frontend" : "backend");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       await this.prisma.run.update({
@@ -151,16 +188,53 @@ export class RunsService {
     }
   }
 
+  /** C14: upload FE artifacts (screenshot/trace) to minio, then clean the temp dir. Mutates result with URLs. */
+  private async collectFeArtifacts(runId: string, result: RunResult): Promise<void> {
+    if (!result.artifactsDir) return;
+    const dir = result.artifactsDir;
+    try {
+      const png = join(dir, "failure.png");
+      if (existsSync(png)) {
+        const url = await this.minio.uploadFile(`runs/${runId}/screenshot.png`, png).catch(() => undefined);
+        if (url) (result as RunResult & { screenshotUrl?: string }).screenshotUrl = url;
+      }
+      const trace = join(dir, "trace.zip");
+      if (existsSync(trace)) {
+        const url = await this.minio.uploadFile(`runs/${runId}/trace.zip`, trace).catch(() => undefined);
+        if (url) (result as RunResult & { traceZipUrl?: string }).traceZipUrl = url;
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
   /** Shared result applier: status update + (on fail) minio trace upload + Diagnose. */
-  private async applyResult(runId: string, code: string, targetUrl: string, result: { status: string; rawOutput: string; error?: string }): Promise<void> {
+  private async applyResult(
+    runId: string,
+    code: string,
+    targetUrl: string,
+    result: { status: string; rawOutput: string; error?: string; domSnapshot?: string; screenshotUrl?: string; traceZipUrl?: string },
+    type: "backend" | "frontend" = "backend",
+  ): Promise<void> {
     if (result.status === "failed") {
       const traceUrl = await this.minio
         .uploadText(`runs/${runId}/trace.txt`, result.rawOutput)
         .catch(() => undefined);
       let diag: { rootCause?: string; recommendedFix?: string; failureKind?: string; confidence?: string } | null = null;
       try {
-        const { diagnoseFailure } = await import("@ai-verify/diagnose");
-        diag = await diagnoseFailure({ testSource: code, rawOutput: result.rawOutput, targetUrl, error: result.error });
+        if (type === "frontend") {
+          const { diagnoseFeFailure } = await import("@ai-verify/diagnose");
+          diag = await diagnoseFeFailure({
+            testSource: code,
+            rawOutput: result.rawOutput,
+            targetUrl,
+            error: result.error,
+            domSnapshot: result.domSnapshot,
+          });
+        } else {
+          const { diagnoseFailure } = await import("@ai-verify/diagnose");
+          diag = await diagnoseFailure({ testSource: code, rawOutput: result.rawOutput, targetUrl, error: result.error });
+        }
       } catch {
         diag = null;
       }
@@ -169,7 +243,14 @@ export class RunsService {
         data: {
           status: "failed",
           finishedAt: new Date(),
-          error: JSON.stringify({ ...(diag ?? {}), traceUrl, rawError: result.error }),
+          error: JSON.stringify({
+            ...(diag ?? {}),
+            traceUrl,
+            rawError: result.error,
+            domSnapshot: result.domSnapshot,
+            screenshotUrl: result.screenshotUrl,
+            traceZipUrl: result.traceZipUrl,
+          }),
           failureKind: diag?.failureKind ?? "exception",
         },
       });
@@ -236,12 +317,25 @@ export class RunsService {
       return { verdict: run.status, reason: "no_failing_run", runId: run.id };
     }
     const test = await this.prisma.test.findUnique({ where: { id: run.testId } });
-    let diag: { rootCause?: string; recommendedFix?: string; failureKind?: string; confidence?: string } = {};
+    let diag: {
+      rootCause?: string;
+      recommendedFix?: string;
+      failureKind?: string;
+      confidence?: string;
+      rawError?: string;
+      traceUrl?: string;
+      domSnapshot?: string;
+      screenshotUrl?: string;
+      traceZipUrl?: string;
+    } = {};
     try {
       diag = run.error ? JSON.parse(run.error) : {};
     } catch {
       diag = {};
     }
+    const isBe = test?.type !== "frontend";
+    // C7: step-level localization for BE tests (trace → failing line + neighbors).
+    const steps = isBe && test?.code ? parseStepBundle(diag.rawError ?? run.error ?? "", test.code) : {};
     return {
       snapshotId: run.snapshotId,
       runId: run.id,
@@ -252,14 +346,14 @@ export class RunsService {
       failureKind: run.failureKind ?? diag.failureKind ?? "exception",
       confidence: diag.confidence ?? "low",
       testSource: test?.code ?? "",
-      traceUrl: (diag as { traceUrl?: string }).traceUrl,
+      traceUrl: diag.traceUrl,
+      ...(steps.failedStep ? { failedStep: steps.failedStep } : {}),
+      ...(steps.neighborSteps ? { neighborSteps: steps.neighborSteps } : {}),
+      // C14: FE artifacts surfaced for FE failures.
+      ...(diag.screenshotUrl ? { screenshotUrl: diag.screenshotUrl } : {}),
+      ...(diag.traceZipUrl ? { videoUrl: diag.traceZipUrl } : {}),
+      ...(diag.domSnapshot ? { domSnapshot: diag.domSnapshot } : {}),
     };
   }
 }
 
-function resolveAuth(authConfig: unknown): AuthInjection | undefined {
-  if (!authConfig || typeof authConfig !== "object") return undefined;
-  const rule = (authConfig as { injectionRule?: InjectionRule }).injectionRule;
-  if (!rule || rule.tokenSource?.kind !== "self-sign" || !rule.tokenSource.secret) return undefined;
-  return signTestJwt(rule.tokenSource.secret);
-}

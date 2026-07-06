@@ -30,3 +30,42 @@ only running a real test against the live target catches what breaks for a user.
   verify the rootCause against the actual code first.
 - High-confidence diagnoses are usually right; low-confidence → investigate.
 `;
+
+/** C12 — the onboard skill: first-run project setup walkthrough. */
+export const ONBOARD_SKILL = `---
+name: ai-verify-onboard
+description: Onboard a new service onto the ai-verify verification platform. Use when wiring up a project for the first time (team, project, auth, demo target).
+---
+
+# AI-Verify Onboarding
+
+Walk a service owner through connecting their service to ai-verify exactly once.
+Each step ends with a checkable artifact; do not skip ahead.
+
+## 1. Team + project
+- \`ai-verify projects list\` — does a project for this service already exist?
+- If not: pick a team id, then create the project:
+  \`ai-verify projects create --team <id> --name "<service>" --url "<base URL>"\`
+- Record the returned \`projectId\`.
+
+## 2. Auth (if the service requires it)
+- Describe the service's auth in one natural-language line, e.g.
+  "Bearer JWT signed with secret X" or "API key abc in X-API-Key header".
+- POST it to \`/api/v1/projects/<projectId>/auth/compile\` — the Auth Agent
+  compiles it into a structured injection rule stored on the project.
+- Re-check: a generated test that hits a protected endpoint should pass auth.
+
+## 3. Smoke the durable suite
+- \`ai-verify runs batch --project <projectId>\` — runs every existing test.
+- Expected on first run: few/no tests yet. That's fine; the next step seeds them.
+
+## 4. Seed initial tests
+- \`ai-verify tests generate --project <projectId> --intent "<the core happy path>"\`.
+- Confirm a passing run exists: \`ai-verify runs get --run <runId>\`.
+
+## Done when
+- \`projectId\` recorded, auth (if any) compiles, at least one test passes.
+- Install the verify skill (\`ai-verify agent install claude\`) so the coding
+  agent runs the verify loop after every code change.
+`;
+
